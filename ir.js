@@ -1,15 +1,16 @@
-/* IR 판매 분석 탭 — 현대차·기아 IR 월별 판매 실적(data/ir.json, tools/build_ir.py가 생성)을 기준을 바꿔가며 보는 화면 */
+/* IR 판매 분석 탭 — 현대차·기아·KGM IR 월별 판매 실적(data/ir.json, tools/build_ir.py가 생성)을 기준을 바꿔가며 보는 화면 */
 (function(){
 "use strict";
 const ECHARTS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js';
-const CO_NAME = {H:'현대차', K:'기아', HK:'현대차+기아'};
+const CO_NAME = {H:'현대차', K:'기아', HK:'현대차+기아', G:'KGM'};
+const COS = ['H','K','G'];
 const MONTHS = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
 const Z = new Array(12).fill(0);
 const COMMERCIAL = new Set(['봉고','버스','군용','마이티','카운티','쏠라티','유니버스','포터','상용차(HTBC)','소형상용(LCV)','대형상용(HCV)','CKD','CKD 승용','CKD 상용']);
 const PGROUP_OF = {'한국':'국내','미국':'미국','인도':'인도','중국':'중국','체코':'유럽','튀르키예':'유럽','슬로바키아':'유럽','러시아':'유럽','멕시코':'중남미','브라질':'중남미','인도네시아':'아시아 기타','베트남':'아시아 기타','싱가포르':'아시아 기타'};
 const PGROUPS = ['국내','미국','유럽','인도','중남미','중국','아시아 기타','기타'];
 const AREAS = ['북미','유럽','아시아·태평양','중동·아프리카','중남미','러시아·동유럽·CIS'];
-const BRANDS = ['현대','기아','제네시스'];
+const BRANDS = ['현대','기아','제네시스','KGM'];
 const SUPPLIERS = ['광진','PHA','대동하이렉스','하이렉스','브로제','인테바','안톨린','기타'];
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -79,11 +80,17 @@ async function snapshot(){
   const saved = {co: st.co, y: st.y, m0: st.m0, m1: st.m1, ckd: st.ckd};
   const out = {};
   const yAll = years(), y = yAll[yAll.length - 1];
-  for (const c of ['H', 'K']){
+  for (const c of COS){
     const m = D.last['model|' + c + '|' + y] || 0; if (!m) continue;
     const list = PROD.filter(s => s.c === c && s.loc !== 'CKD');
     const cur = monthsSum(list, y)[m - 1], prev = monthsSum(list, y - 1)[m - 1];
     out[c] = {y, m, sales: cur, yoy: prev ? (cur - prev) / prev * 100 : null};
+    if (c === 'G'){ // KGM 연초~최근월 수출 비중
+      const ytd = (f, yy) => { const a = monthsSum(list.filter(f), yy); let t = 0; for (let i = 0; i < m; i++) t += a[i]; return t; };
+      const sh = yy => { const all = ytd(() => true, yy); return all ? ytd(s => s.k === '수출', yy) / all * 100 : null; };
+      const a = sh(y), b = sh(y - 1);
+      out.G.exShare = {v: a, d: a != null && b != null ? a - b : null, m};
+    }
   }
   Object.assign(st, {co: 'HK', y, m0: 1, ckd: false}); st.m1 = null; clampMonths();
   const prod = prodList().filter(s => s.loc !== 'CKD');
@@ -104,7 +111,7 @@ const years = () => [...new Set(D.series.map(s => s.y))].sort();
 const hasPrev = () => years().includes(st.y - 1);
 const cos = () => st.co === 'HK' ? ['H','K'] : [st.co];
 const lastM = y => Math.min(...cos().map(c => D.last['model|' + c + '|' + y] || 0));
-const coOk = s => st.co === 'HK' || s.c === st.co;
+const coOk = s => st.co === 'HK' ? (s.c === 'H' || s.c === 'K') : s.c === st.co; // 현대차+기아 합산에는 KGM을 넣지 않는다
 function clampMonths(){
   const L = lastM(st.y) || 12;
   if (!st.m1 || st.m1 > L) st.m1 = L;
@@ -135,7 +142,9 @@ function compare(list, key){
 const sumRows = rows => rows.reduce((a, r) => ({c: a.c + r.c, p: a.p + r.p}), {c:0, p:0});
 const monthsSum = (list, y) => { const a = new Array(12).fill(0); for (const s of list) if (s.y === y) for (let i = 0; i < 12; i++) a[i] += s.v[i]; return a; };
 const prodList = () => PROD.filter(s => coOk(s) && (st.ckd || s.loc !== 'CKD'));
-const coLabel = c => c === 'H' ? '현대차' : '기아';
+const coLabel = c => CO_NAME[c] || c;
+const isG = () => st.co === 'G'; // KGM: 평택공장 하나, IR 엑셀에 지역별 수출·해외공장·현지 소매 없음
+const gNote = what => `<div class="empty">KGM IR 판매실적 엑셀에는 ${what} 자료가 없습니다 — KGM은 평택공장 차종별 내수·수출만 공개합니다. '요약'·'자유 분석(국내공장 차종별 판매 → 내수/수출)'에서 볼 수 있습니다.</div>`;
 
 /* ---------- 색 (CSS 변수에서 읽어 라이트/다크 모두 대응) ---------- */
 function C(){
@@ -207,10 +216,10 @@ function drawPending(){
 function filterRow(){
   const ys = years();
   const L = lastM(st.y) || 12;
-  const avail = ['H','K'].map(c => `${coLabel(c)} ${D.last['model|' + c + '|' + st.y] || 0}월`).join(' · ');
+  const avail = COS.filter(c => D.last['model|' + c + '|' + st.y]).map(c => `${coLabel(c)} ${D.last['model|' + c + '|' + st.y] || 0}월`).join(' · ');
   const mopt = (sel, max) => MONTHS.slice(0, max).map((m, i) => `<option value="${i + 1}"${i + 1 === sel ? ' selected' : ''}>${m}</option>`).join('');
   return `<div class="ir-filters" role="group" aria-label="분석 조건">
-    <div class="ir-f"><span class="ir-fl">회사</span><div class="seg">${['HK','H','K'].map(k => `<button type="button" data-ir-co="${k}" aria-pressed="${st.co === k}">${CO_NAME[k]}</button>`).join('')}</div></div>
+    <div class="ir-f"><span class="ir-fl">회사</span><div class="seg">${['HK','H','K','G'].map(k => `<button type="button" data-ir-co="${k}" aria-pressed="${st.co === k}">${CO_NAME[k]}</button>`).join('')}</div></div>
     <div class="ir-f"><span class="ir-fl">연도</span><select data-ir-set="y" aria-label="기준 연도">${ys.map(y => `<option value="${y}"${y === st.y ? ' selected' : ''}>${y}년</option>`).join('')}</select></div>
     <div class="ir-f"><span class="ir-fl">기간</span><select data-ir-set="m0" aria-label="시작 월">${mopt(st.m0, L)}</select><span class="ir-dash">~</span><select data-ir-set="m1" aria-label="끝 월">${mopt(st.m1, L)}</select>
       <button type="button" class="ir-mini" data-ir-act="ytd">연초~최근</button><button type="button" class="ir-mini" data-ir-act="last1">최근 1개월</button></div>
@@ -232,7 +241,19 @@ function vOverview(c){
   const mdT = sumRows(md), ev = md.find(r => r.k === 'EV') || {c:0, p:0};
   const evSh = mdT.c ? ev.c / mdT.c * 100 : 0, evShP = mdT.p ? ev.p / mdT.p * 100 : null;
   const kpi = (label, val, sub, delta) => `<div class="ir-kpi"><div class="ir-kpi-l">${esc(label)}</div><div class="ir-kpi-v">${val}</div>${delta}<div class="ir-kpi-s">${esc(sub)}</div></div>`;
-  const kpis = `<div class="ir-kpis">
+  const kx = compare(D.series.filter(s => s.d === 'model' && s.loc === '국내' && coOk(s)), 'k');
+  const dom = kx.find(r => r.k === '내수') || {c:0, p:0, r:null}, exq = kx.find(r => r.k === '수출') || {c:0, p:0, r:null};
+  const exSh = g.c ? exq.c / g.c * 100 : 0, exShP = g.p ? exq.p / g.p * 100 : null;
+  const hev = md.find(r => r.k === 'HEV') || {c:0, p:0};
+  const hevSh = mdT.c ? hev.c / mdT.c * 100 : 0, hevShP = mdT.p ? hev.p / mdT.p * 100 : null;
+  const kpis = isG() ? `<div class="ir-kpis">
+    ${kpi('총 판매', fmt(g.c) + '<small>대</small>', '평택공장 내수 + 수출 (CKD 제외)', deltaHtml(g.r))}
+    ${kpi('내수', fmt(dom.c) + '<small>대</small>', '국내 판매', deltaHtml(dom.r))}
+    ${kpi('수출', fmt(exq.c) + '<small>대</small>', '완성차 수출(CBU)', deltaHtml(exq.r))}
+    ${kpi('수출 비중', exSh.toFixed(1) + '<small>%</small>', '총 판매 중 수출', deltaHtml(hasPrev() ? exSh - exShP : null, 'pp'))}
+    ${kpi('하이브리드(HEV) 비중', hevSh.toFixed(1) + '<small>%</small>', '토레스·액티언 HEV', deltaHtml(hasPrev() ? hevSh - hevShP : null, 'pp'))}
+    ${kpi('전기차(EV) 비중', evSh.toFixed(1) + '<small>%</small>', '토레스 EVX·무쏘 EV 등', deltaHtml(hasPrev() ? evSh - evShP : null, 'pp'))}
+  </div>` : `<div class="ir-kpis">
     ${kpi('글로벌 판매', fmt(g.c) + '<small>대</small>', '국내공장 + 해외공장 (CKD 제외)', deltaHtml(g.r))}
     ${kpi('국내공장 판매', fmt(kr.c) + '<small>대</small>', '내수 + 수출', deltaHtml(kr.r))}
     ${kpi('해외공장 판매', fmt(os.c) + '<small>대</small>', '현지 판매 + 제3국 수출', deltaHtml(os.r))}
@@ -244,17 +265,18 @@ function vOverview(c){
   // 자동 분석 문장 — 모두 IR 숫자에서 계산
   const ins = [];
   const P = periodLabel();
-  ins.push(`<b>${CO_NAME[st.co]} ${P} 글로벌 판매 ${fmt(g.c)}대</b>${hasPrev() ? ` — 전년 동기 대비 ${fmtPct(g.r)} (${fmtD(g.c - g.p)}대)` : ''}.`);
-  if (hasPrev()) ins.push(`국내공장 ${fmtPct(kr.r)}, 해외공장 ${fmtPct(os.r)} → <b>해외 생산 비중 ${osSh.toFixed(1)}% (${fmtPp(osSh - osShP)})</b>. ${osSh - osShP > 0.5 ? '국내 협력사 물량이 해외공장으로 옮겨가는 흐름입니다.' : osSh - osShP < -0.5 ? '국내공장 비중이 오히려 커졌습니다.' : '국내·해외 비중은 큰 변화가 없습니다.'}`);
+  ins.push(`<b>${CO_NAME[st.co]} ${P} ${isG() ? '총' : '글로벌'} 판매 ${fmt(g.c)}대</b>${hasPrev() ? ` — 전년 동기 대비 ${fmtPct(g.r)} (${fmtD(g.c - g.p)}대)` : ''}.`);
+  if (hasPrev() && isG()) ins.push(`내수 ${fmtPct(dom.r)} (${fmtD(dom.d ?? dom.c - dom.p)}대), 수출 ${fmtPct(exq.r)} (${fmtD(exq.d ?? exq.c - exq.p)}대) → <b>수출 비중 ${exSh.toFixed(1)}% (${fmtPp(exSh - exShP)})</b>. KGM은 해외공장이 없어 국내(평택) 물량이 곧 전체 물량입니다.`);
+  else if (hasPrev()) ins.push(`국내공장 ${fmtPct(kr.r)}, 해외공장 ${fmtPct(os.r)} → <b>해외 생산 비중 ${osSh.toFixed(1)}% (${fmtPp(osSh - osShP)})</b>. ${osSh - osShP > 0.5 ? '국내 협력사 물량이 해외공장으로 옮겨가는 흐름입니다.' : osSh - osShP < -0.5 ? '국내공장 비중이 오히려 커졌습니다.' : '국내·해외 비중은 큰 변화가 없습니다.'}`);
   if (hasPrev()){
     const pl = compare(prod.filter(s => s.loc !== 'CKD'), 'pl').filter(r => r.p > 0 || r.c > 0);
     const upP = pl.slice().sort((a, b) => b.d - a.d)[0], dnP = pl.slice().sort((a, b) => a.d - b.d)[0];
     if (upP && dnP && upP.d > 0 && dnP.d < 0) ins.push(`공장별로는 <b>${esc(upP.k)}</b>${josa(upP.k, '이', '가')} ${fmtD(upP.d)}대(${fmtPct(upP.r)})로 가장 많이 늘었고, <b>${esc(dnP.k)}</b>${josa(dnP.k, '은', '는')} ${fmtD(dnP.d)}대(${fmtPct(dnP.r)})로 가장 많이 줄었습니다.`);
     const mm = compare(prod.filter(s => s.loc !== 'CKD' && !COMMERCIAL.has(s.m)), s => s.m);
     const upM = mm.slice().sort((a, b) => b.d - a.d).slice(0, 3).filter(r => r.d > 0), dnM = mm.slice().sort((a, b) => a.d - b.d).slice(0, 3).filter(r => r.d < 0);
-    if (upM.length) ins.push(`차종(국내+해외 공장 합산) 증가 상위: ${upM.map(r => `<b>${esc(r.k)}</b> ${fmtD(r.d)}`).join(', ')}.`);
+    if (upM.length) ins.push(`차종${isG() ? "별" : "(국내+해외 공장 합산)"} 증가 상위: ${upM.map(r => `<b>${esc(r.k)}</b> ${fmtD(r.d)}`).join(', ')}.`);
     if (dnM.length) ins.push(`감소 상위: ${dnM.map(r => `<b>${esc(r.k)}</b> ${fmtD(r.d)}`).join(', ')}.`);
-    ins.push(`국내공장 수출 중 미국 비중 <b>${usSh.toFixed(1)}%</b> (전년 ${usShP == null ? '—' : usShP.toFixed(1) + '%'}) — 관세 영향을 직접 받는 물량 비중입니다.`);
+    if (exT.c) ins.push(`국내공장 수출 중 미국 비중 <b>${usSh.toFixed(1)}%</b> (전년 ${usShP == null ? '—' : usShP.toFixed(1) + '%'}) — 관세 영향을 직접 받는 물량 비중입니다.`);
     const gm = monthsSum(prod.filter(s => s.loc !== 'CKD'), st.y), gp = monthsSum(prod.filter(s => s.loc !== 'CKD'), st.y - 1);
     let worst = null;
     for (let i = st.m0 - 1; i < st.m1; i++){ const r = pct(gm[i], gp[i]); if (r != null && (worst == null || r < worst.r)) worst = {i, r}; }
@@ -270,7 +292,7 @@ function vOverview(c){
   if (hasPrev()) series.unshift(lineS(`${st.y - 1}년`, monthsSum(prod.filter(s => s.loc !== 'CKD'), st.y - 1), c.prev));
   const trend = baseOpt(c, {legend: legend(c), xAxis: catAxis(c, MONTHS), yAxis: valAxis(c), series});
 
-  const keyFn = st.co === 'HK' ? s => `${coLabel(s.c)} ${s.loc === '국내' ? '국내공장' : '해외공장'}` : s => s.loc === '국내' ? '국내공장' : '해외공장';
+  const keyFn = isG() ? s => s.k : st.co === 'HK' ? s => `${coLabel(s.c)} ${s.loc === '국내' ? '국내공장' : '해외공장'}` : s => s.loc === '국내' ? '국내공장' : '해외공장';
   const lc = compare(prod.filter(s => s.loc !== 'CKD'), keyFn).sort((a, b) => a.k.localeCompare(b.k, 'ko'));
   const bs = [barS(`${periodLabel()}`, lc.map(r => r.c), c.s[0])];
   if (hasPrev()) bs.unshift(barS(`${periodLabel(st.y - 1)}`, lc.map(r => r.p), c.prev));
@@ -278,10 +300,10 @@ function vOverview(c){
 
   return kpis + `<section class="ir-card wide ir-insight"><div class="ir-card-h"><div><h3>자동 분석</h3><p>IR 숫자에서 바로 계산한 문장입니다 — 기간·회사를 바꾸면 다시 계산됩니다.</p></div></div><ul>${ins.map(t => `<li>${t}</li>`).join('')}</ul></section>
     <div class="ir-grid">
-      ${card({title: '월별 글로벌 판매', sub: `${CO_NAME[st.co]} · 국내공장+해외공장 · 전년과 같은 달 비교`, opt: trend, h: 300,
+      ${card({title: isG() ? '월별 판매' : '월별 글로벌 판매', sub: `${CO_NAME[st.co]} · ${isG() ? '평택공장 내수+수출' : '국내공장+해외공장'} · 전년과 같은 달 비교`, opt: trend, h: 300,
         table: {cols: ['월', `${st.y}년`, ...(hasPrev() ? [`${st.y - 1}년`, '증감률'] : [])], num: [false, true, true, true], csv: '월별글로벌판매',
           rows: MONTHS.map((m, i) => [m, i < L ? fmt(gm[i]) : '—', ...(hasPrev() ? [fmt(monthsSum(prod.filter(s => s.loc !== 'CKD'), st.y - 1)[i]), i < L ? fmtPct(pct(gm[i], monthsSum(prod.filter(s => s.loc !== 'CKD'), st.y - 1)[i])) : '—'] : [])])}})}
-      ${card({title: '국내공장 vs 해외공장', sub: `${periodLabel()}${hasPrev() ? ' · 전년 동기 비교' : ''}`, opt: bar, h: 300,
+      ${card({title: isG() ? '내수 vs 수출' : '국내공장 vs 해외공장', sub: `${periodLabel()}${hasPrev() ? ' · 전년 동기 비교' : ''}`, opt: bar, h: 300,
         table: {cols: cmpCols('구분'), num: cmpNum(), csv: '국내해외공장', rows: lc.map(r => cmpRow(r))}})}
     </div>`;
 }
@@ -398,6 +420,7 @@ function vExplore(c){
 
 /* ---------- 뷰: 국내·해외 생산 ---------- */
 function vGlobal(c){
+  if (isG()) return gNote('해외공장·생산지별');
   const prod = prodList().filter(s => s.loc !== 'CKD' || st.ckd);
   const grp = s => s.loc === 'CKD' ? '기타' : (PGROUP_OF[s.ct] || '기타');
   const cur = groupBy(prod, grp, st.y), L = lastM(st.y);
@@ -435,6 +458,7 @@ function vGlobal(c){
 
 /* ---------- 뷰: 수출 지역 ---------- */
 function vExport(c){
+  if (isG()) return gNote('지역별 수출');
   const list = D.series.filter(s => s.d === 'export' && coOk(s) && (st.ckd || s.s !== 'CKD'));
   const ar = compare(list, 'ar');
   const donut = baseOpt(c, {legend: Object.assign(legend(c), {type: 'plain', top: 'auto', bottom: 0, right: 0}), tooltip: {trigger: 'item', backgroundColor: c.surface, borderColor: c.grid, textStyle: {color: c.ink, fontSize: 12}, formatter: p => `<b>${esc(p.name)}</b><br>${fmt(p.value)}대 · ${p.percent}%`},
@@ -550,7 +574,7 @@ function supplyFor(row){
     const base = String(s.model || '').replace(/\s*\(미국 생산\)\s*/, '').trim();
     const plant = String(s.plant || '');
     const scope = /\(미국 생산\)/.test(s.model) || /^(HMGMA|HMMA|미국)/.test(plant) ? 'US' : 'KR';
-    const oem = s.oem === '기아' ? 'K' : (s.oem === '현대' || s.oem === '제네시스') ? 'H' : null;
+    const oem = s.oem === '기아' ? 'K' : (s.oem === '현대' || s.oem === '제네시스') ? 'H' : s.oem === 'KGM' ? 'G' : null;
     if (oem !== row.c || base !== row.m || scope !== want) continue;
     if (scope === 'US' && row.c === 'H'){
       if (/HMGMA/.test(plant) && !/HMGMA/.test(row.pl)) continue;
@@ -621,7 +645,7 @@ function render(){
   pending = [];
   const body = (VIEWS[view] || vOverview)(c);
   root.innerHTML = filterRow() + `<div class="ir-body">${body}</div>
-    <p class="ir-src">출처: 현대자동차·기아 IR 월별 판매 실적 (${esc(D.sources.length)}개 파일, ${esc(D.generated)} 변환). 국내공장 = 국내 공장 생산분의 내수+수출, 해외공장 = 해외 공장 출하. 합계는 IR 원본의 합계 행과 대조해 검증했습니다.</p>`;
+    <p class="ir-src">출처: 현대자동차·기아·KGM IR 월별 판매 실적 (${esc(D.sources.length)}개 파일, ${esc(D.generated)} 변환). 국내공장 = 국내 공장 생산분의 내수+수출, 해외공장 = 해외 공장 출하. KGM은 평택공장 내수·수출(CBU)과 CKD만 공개합니다. 합계는 IR 원본의 합계 행과 대조해 검증했습니다.</p>`;
   drawPending();
 }
 function rerenderKeepScroll(){ const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -699,7 +723,7 @@ function doorLinks(){
     seen.add(k);
     // '화성 / 미국 조지아(KaGA)'처럼 국내·해외 공장을 한 줄로 묶은 행은 공장 코드로 한 번 더 찾는다
     const code = (s.pl.match(/\(([^)]+)\)/) || [])[1];
-    const pub = supplyFor(s) || (code && SUPPLY.find(x => (s.c === 'K' ? x.oem === '기아' : x.oem === '현대' || x.oem === '제네시스') && String(x.model).replace(/\s*\(미국 생산\)\s*/, '').trim() === s.m && String(x.plant).includes(code)));
+    const pub = supplyFor(s) || (code && SUPPLY.find(x => (s.c === 'K' ? x.oem === '기아' : s.c === 'G' ? x.oem === 'KGM' : x.oem === '현대' || x.oem === '제네시스') && String(x.model).replace(/\s*\(미국 생산\)\s*/, '').trim() === s.m && String(x.plant).includes(code)));
     const e = {c: s.c, m: s.m, pl: s.pl, supplier: v};
     if (pub) (bySupply[pub.id] = bySupply[pub.id] || []).push(e); else extra.push(e);
   }

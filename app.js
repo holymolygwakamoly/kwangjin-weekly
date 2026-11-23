@@ -10,7 +10,7 @@ const TABS = {
   industry:{name:'국내 부품업계', lede:'현대/기아 1차~2차 벤더의 M&A, 신사업 진출, 공장·투자, 실적 동향.',
        cats:['M&A','신사업','공장/투자','실적/재무','정책/지원','기타'], subs:[['news','주간 뉴스'],['directory','업체 현황']]},
   issues:{name:'이슈 추적', lede:'주차를 넘어 이어지는 사안을 한 줄기로 — 첫 보도부터 최신 보도까지, 그리고 광진에 미치는 영향.'},
-  ir:{name:'현대기아 판매 현황', lede:'현대차·기아 IR 월별 판매 실적(2025~2026)을 회사·기간·기준을 바꿔가며 비교합니다. 모든 그래프는 표로 볼 수 있고 CSV·이미지로 저장할 수 있습니다.',
+  ir:{name:'현대기아·KGM 판매 현황', lede:'현대차·기아·KGM IR 월별 판매 실적(2025~2026)을 회사·기간·기준을 바꿔가며 비교합니다. 모든 그래프는 표로 볼 수 있고 CSV·이미지로 저장할 수 있습니다.',
        subs:[['overview','요약'],['explore','자유 분석'],['global','국내·해외 생산'],['export','수출 지역'],['momentum','뜨는 차·지는 차'],['monthly','월별 변동'],['door','도어모듈 물량']]},
   irs:{name:'IR 경영 실적', lede:'현대차·기아 IR 사이트의 분기 실적발표·가이던스·공시·IR 일정 — 고객사의 수익성·원가 압박·물량·전동화 흐름을 협력사 관점에서 봅니다.',
        subs:[['summary','한눈에'],['profit','수익성·원가'],['bridge','영업이익 요인'],['sales','판매·전동화'],['guide','가이던스·목표'],['events','공시·일정'],['docs','원문 자료']]},
@@ -138,7 +138,7 @@ function renderRail(){
 }
 function renderHead(){
   const t = TABS[S.tab];
-  $('#eyebrow').textContent = S.tab === 'ir' ? '현대차·기아 IR 월별 판매 실적' : S.tab === 'irs' ? '현대차·기아 IR 분기 실적발표 · 연결 기준' : S.tab === 'issues' ? `${S.weeks.length}개 주차 · ${ALL_NEWS.filter(n => n.week !== 'background').length}건의 기사에서 추린 ${S.issues.length}개 이슈` : S.week ? weekLabel(S.week) : '';
+  $('#eyebrow').textContent = S.tab === 'ir' ? '현대차·기아·KGM IR 월별 판매 실적' : S.tab === 'irs' ? '현대차·기아 IR 분기 실적발표 · 연결 기준' : S.tab === 'issues' ? `${S.weeks.length}개 주차 · ${ALL_NEWS.filter(n => n.week !== 'background').length}건의 기사에서 추린 ${S.issues.length}개 이슈` : S.week ? weekLabel(S.week) : '';
   $('#title').textContent = t.name;
   $('#lede').textContent = t.lede;
   $('#gq').value = S.q;
@@ -179,7 +179,7 @@ function renderFilters(){
 function tagButtons(n){
   return TAG_KINDS.flatMap(([k,l]) => arr(n.tags?.[k]).map(v => {
     const key = `${k}::${v}`;
-    if (k === 'models') return `<button type="button" class="tagchip irlink" data-ir-model="${esc(v)}" title="현대기아 판매 현황에서 ${esc(v)} 보기"><b>${esc(l)}</b>${esc(v)}</button>`;
+    if (k === 'models') return `<button type="button" class="tagchip irlink" data-ir-model="${esc(v)}" title="판매 현황에서 ${esc(v)} 보기"><b>${esc(l)}</b>${esc(v)}</button>`;
     return `<button type="button" class="tagchip" data-tag="${esc(key)}" aria-pressed="${S.f.tags.has(key)}"><b>${esc(l)}</b>${esc(v)}</button>`;
   })).join('');
 }
@@ -271,11 +271,12 @@ function issueCard(i, opt = {}){
 function snapHtml(snap){
   if (!snap) return `<div class="snap"><div class="snap-h"><span>IR 최신 판매 숫자</span><a href="#ir/overview" data-tab="ir">자세히 →</a></div><div class="snap-t" style="grid-column:1/-1"><div class="snap-l">불러오는 중…</div></div></div>`;
   const d = (v, unit) => v == null ? '' : `<div class="snap-d ${v > 0.05 ? 'up' : v < -0.05 ? 'down' : ''}">${v > 0 ? '▲' : v < 0 ? '▼' : '■'} ${Math.abs(v).toFixed(1)}${unit} <span style="font-weight:400">전년 대비</span></div>`;
-  const co = (k, label) => snap[k] ? `<div class="snap-t"><div class="snap-l">${label} ${snap[k].m}월 글로벌 판매</div><div class="snap-v">${Math.round(snap[k].sales/1000).toLocaleString()}<small>천 대</small></div>${d(snap[k].yoy, '%')}</div>` : '';
+  const co = (k, label) => snap[k] ? `<div class="snap-t"><div class="snap-l">${label} ${snap[k].m}월 ${k === 'G' ? '' : '글로벌 '}판매</div><div class="snap-v">${Math.round(snap[k].sales/1000).toLocaleString()}<small>천 대</small></div>${d(snap[k].yoy, '%')}</div>` : '';
   return `<div class="snap"><div class="snap-h"><span>IR 최신 판매 숫자 · ${esc(snap.asof)}</span><a href="#ir/overview" data-tab="ir">자세히 →</a></div>
     ${co('H', '현대차')}${co('K', '기아')}
     <div class="snap-t"><div class="snap-l">해외 생산 비중 (연초~최근)</div><div class="snap-v">${snap.osShare.v.toFixed(1)}<small>%</small></div>${d(snap.osShare.d, '%p')}</div>
-    <div class="snap-t"><div class="snap-l">수출 중 미국 비중</div><div class="snap-v">${snap.usShare.v.toFixed(1)}<small>%</small></div>${d(snap.usShare.d, '%p')}</div></div>`;
+    <div class="snap-t"><div class="snap-l">수출 중 미국 비중</div><div class="snap-v">${snap.usShare.v.toFixed(1)}<small>%</small></div>${d(snap.usShare.d, '%p')}</div>
+    ${snap.G ? co('G', 'KGM') : ''}${snap.G && snap.G.exShare && snap.G.exShare.v != null ? `<div class="snap-t"><div class="snap-l">KGM 수출 비중 (1~${snap.G.exShare.m}월)</div><div class="snap-v">${snap.G.exShare.v.toFixed(1)}<small>%</small></div>${d(snap.G.exShare.d, '%p')}</div>` : ''}</div>`;
 }
 function renderBrief(){
   const wd = weekDoc() || {};
@@ -417,7 +418,7 @@ function renderMatrix(){
       <div class="frow"><span class="flabel">상태</span>${segBtn('status','','전체')}${sts.map(s => segBtn('status',s,s)).join('')}</div>
       ${suppliers.length ? `<div class="frow"><span class="flabel">공급사</span>${segBtn('supplier','','전체')}${suppliers.map(s => segBtn('supplier',s,s)).join('')}</div>` : ''}
     </div>
-    <p class="lede" style="font-size:12.5px">공개 자료로 확인된 경우만 <b>확인</b>, 간접 근거(공장 위치·업계 보도 등)는 <b>추정</b>입니다. 물량 기준 점유율은 <button type="button" class="linkbtn" data-tab="ir" data-ir-sub="door">현대기아 판매 현황 → 도어모듈 물량</button>에서 직접 지정해 계산할 수 있고, 거기서 지정한 공급사는 이 표에 <b>지정</b>으로 표시됩니다.</p>
+    <p class="lede" style="font-size:12.5px">공개 자료로 확인된 경우만 <b>확인</b>, 간접 근거(공장 위치·업계 보도 등)는 <b>추정</b>입니다. 물량 기준 점유율은 <button type="button" class="linkbtn" data-tab="ir" data-ir-sub="door">현대기아·KGM 판매 현황 → 도어모듈 물량</button>에서 직접 지정해 계산할 수 있고, 거기서 지정한 공급사는 이 표에 <b>지정</b>으로 표시됩니다.</p>
     <div class="tbl-wrap"><table class="grid"><thead><tr><th>차종</th><th>생산공장</th><th>도어모듈 공급사</th><th>상태</th><th>근거</th><th>메모</th></tr></thead><tbody>${body || `<tr><td colspan="6" style="color:var(--muted)">조건에 맞는 차종이 없습니다.</td></tr>`}</tbody></table></div>
   </div>`;
 }

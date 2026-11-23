@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const ECHARTS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js';
-const CO = {H:'현대차', K:'기아'};
+const CO = {H:'현대차', K:'기아', G:'KGM'};
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '—' : Number(n).toLocaleString('ko-KR', {minimumFractionDigits: d, maximumFractionDigits: d});
 const jo = b => b == null ? '—' : (Math.abs(b) >= 1000 ? fmt(b / 1000, 1) + '조' : fmt(b * 10) + '억');        // 십억원 → '2.9조' / '8,280억'
@@ -317,7 +317,7 @@ function vDocs(k){
   return `<div class="ir-grid">
     ${card({title: '분기 실적발표 원문', sub: '영문 발표자료 · 자동 추출이 안 된 분기는 페이지 그림을 확인해 입력(출처 열 표시)', wide: true, table: {cols: ['분기', '현대차', '현대차 녹화', '기아', '데이터 출처(현대/기아)'], num: [false, false, false, false, false], rows}})}
     ${card({title: '가이던스·보고서', html: `<ul class="irs-list">${gu}${rep}</ul>`})}
-    ${card({title: '월별 판매 엑셀 (현대기아 판매 현황 탭 원본)', html: `<ul class="irs-list">${mon}</ul>`})}
+    ${card({title: '월별 판매 엑셀 (판매 현황 탭 원본)', html: `<ul class="irs-list">${mon}</ul>`})}
     ${card({title: '데이터를 만드는 방식', wide: true, html: `<ul class="ir-how">
       <li>매주 자동 업데이트 때 두 IR 사이트에서 새 실적발표·엑셀·공시·일정을 받아옵니다(<span class="mono">tools/irsite/fetch.js</span>).</li>
       <li>실적발표 PDF에서 매출·영업이익·원가·도매·친환경 비중을 자동으로 읽고, 다음 해 자료에 실린 '전년 같은 분기' 값과 대조해 어긋나면 경고합니다(<span class="mono">tools/irsite/build.py</span>).</li>
